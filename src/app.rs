@@ -14,6 +14,7 @@ use crate::{
     strings,
     theme,
     toast::Toast,
+    titlebar::{self, TopAction},
     transport::{Action, BarOptions, Layout, HIDE_AFTER},
     win::*,
     transport, vector, Input, INPUT,
@@ -280,6 +281,10 @@ pub(crate) struct App {
     window: H,
     host: H,
     bar: H,
+    /// the fullscreen top bar: file name and window buttons
+    top: H,
+    top_visible: bool,
+    top_hover: Option<TopAction>,
     progress: H,
     center: H,
     panel: H,
@@ -388,6 +393,7 @@ impl App {
             p.initialize(Some(host), watch_later.as_deref())?;
             // the floating bar is a per-pixel-alpha layered child above the video host
             let bar = overlay_window(window, None)?;
+            let top = overlay_window(window, None)?;
             let progress = overlay_window(window, Some(255))?;
             let center = overlay_window(window, None)?;
             // the playlist panel never takes activation, so keys keep reaching the main window
@@ -398,6 +404,7 @@ impl App {
             let thumbs = Thumbs::new(exe.with_file_name("libmpv-2.dll"), window);
             DragAcceptFiles(window, 1);
             DragAcceptFiles(bar, 1);
+            DragAcceptFiles(top, 1);
             DragAcceptFiles(center, 1);
             DragAcceptFiles(panel, 1);
             ChangeWindowMessageFilterEx(window, 0x4a, 1, std::ptr::null_mut());
@@ -407,6 +414,9 @@ impl App {
                 window,
                 host,
                 bar,
+                top,
+                top_visible: false,
+                top_hover: None,
                 progress,
                 center,
                 panel,
@@ -496,6 +506,9 @@ impl App {
                 let center = self.center_bounds(size);
                 SetWindowPos(self.progress, 0, 0, r.b - thickness, r.w(), thickness, 0x10);
                 SetWindowPos(self.center, 0, center.l, center.t, size, size, 0x10);
+                let t = self.top_layout().bounds;
+                SetWindowPos(self.top, 0, t.l, t.t, t.w(), t.h(), 0x10);
+                self.paint_top();
                 self.redraw(self.progress);
                 self.paint_center();
             }
@@ -1821,6 +1834,8 @@ impl App {
             self.volume = self.p.number("volume");
             self.paint_bar();
         }
+        // keeps the name current when the next file starts under the pointer
+        self.paint_top();
         self.paint_card();
     }
     fn pointer(&mut self, cur: Point, over_player: bool) {
@@ -1853,6 +1868,14 @@ impl App {
             };
         // the music window has its own controls
         self.controls(self.file.is_some() && show && !self.audio);
+        // fullscreen has no title bar: the top bar drops in while the pointer is at the top
+        let top = self.placement.is_some()
+            && self.file.is_some()
+            && !self.audio
+            && self.drag.is_none()
+            && over_player
+            && local.y < self.top_layout().bounds.b;
+        self.top_bar(top);
         self.sync_overlays(over_player);
         self.update_preview();
     }
@@ -1972,6 +1995,60 @@ impl App {
                 label(dc, strings::open_file_button(), e.button, 13, 600, theme::WHITE, 1);
             });
         })
+    }
+    fn top_layout(&self) -> titlebar::Layout {
+        titlebar::Layout::new(area(self.window), unsafe { GetDpiForWindow(self.window) })
+    }
+    /// Which top-bar button the pointer is on, if any.
+    fn top_hit(&self) -> Option<TopAction> {
+        let l = self.top_layout();
+        let mut at = self.last_mouse;
+        unsafe {
+            ScreenToClient(self.top, &mut at);
+        }
+        l.hit(l.local(at))
+    }
+    fn top_bar(&mut self, show: bool) {
+        let hover = if show { self.top_hit() } else { None };
+        if self.top_visible != show {
+            self.top_visible = show;
+            self.top_hover = hover;
+            // a layered window shows nothing until its first UpdateLayeredWindow
+            self.paint_top();
+            unsafe {
+                ShowWindow(self.top, if show { 8 } else { 0 });
+            }
+        } else if self.top_hover != hover {
+            self.top_hover = hover;
+            self.paint_top();
+        }
+    }
+    fn paint_top(&self) -> bool {
+        if !self.top_visible {
+            return false;
+        }
+        let name = self
+            .file
+            .as_deref()
+            .and_then(|f| f.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let (layout, hover) = (self.top_layout(), self.top_hover);
+        paint_matte(self.top, |dc, _| layout.draw(dc, &name, hover))
+    }
+    fn top_action(&mut self, pt: Point) {
+        let l = self.top_layout();
+        match l.hit(l.local(pt)) {
+            Some(TopAction::Minimize) => unsafe {
+                ShowWindow(self.window, 6);
+            },
+            Some(TopAction::Restore) => self.fullscreen(),
+            // the normal close path, which saves the place and settings
+            Some(TopAction::Close) => unsafe {
+                PostMessageW(self.window, 0x10, 0, 0);
+            },
+            None => {}
+        }
     }
     fn paint_bar(&self) -> bool {
         if !self.bar_visible {
@@ -2142,6 +2219,9 @@ impl App {
                 self.bring_forward();
                 self.feed(ps);
             }
+            0xf if e.window == self.top => {
+                self.paint_top();
+            }
             0xf if e.window == self.bar => {
                 self.paint_bar();
             }
@@ -2207,6 +2287,7 @@ impl App {
                 self.wake();
             }
             0x201 if e.window == self.bar => self.bar_action(pt, e.w & 4 != 0),
+            0x201 if e.window == self.top => self.top_action(pt),
             0x201 if e.window == self.center && self.center_visible => {
                 if self.toggle_play() {
                     self.paint_center();
@@ -2477,6 +2558,59 @@ mod tests {
         assert!(back.external && Path::new(&back.file).ends_with("영상.srt"), "{}", back.file);
         drop(a);
         let _ = std::fs::remove_dir_all(&data_dir);
+    }
+    #[test]
+    fn fullscreen_top_bar_shows_at_the_top_and_its_buttons_work() {
+        let dir = PathBuf::from(std::env::var_os("BODLE_TEST_MEDIA").unwrap());
+        let exe = std::env::current_exe().unwrap();
+        let mut a = App::create(exe, None).unwrap();
+        let _ = a.p.set("mute", "yes");
+        // a child only counts as visible while its parent is shown
+        unsafe {
+            ShowWindow(a.window, 5);
+        }
+        a.open(dir.join("영상.mp4"));
+        pump(&mut a, |a| a.loaded && a.video && a.p.number("time-pos") > 0.2);
+        let at = |a: &App, x: i32, y: i32| {
+            let mut p = Point { x, y };
+            unsafe {
+                ClientToScreen(a.window, &mut p);
+            }
+            p
+        };
+        // windowed: Windows' own title bar is there, so never
+        let top = at(&a, 200, 4);
+        a.pointer(top, true);
+        assert!(!a.top_visible);
+        a.fullscreen();
+        let l = a.top_layout();
+        let top = at(&a, 200, l.bounds.t + 4);
+        a.pointer(top, true);
+        assert!(a.top_visible && unsafe { IsWindowVisible(a.top) } != 0);
+        let origin = at(&a, l.bounds.l, l.bounds.t);
+        assert_eq!(window_rect(a.top), rect(origin.x, origin.y, origin.x + l.bounds.w(), origin.y + l.bounds.h()));
+        let middle = at(&a, 200, 300);
+        a.pointer(middle, true);
+        assert!(!a.top_visible && unsafe { IsWindowVisible(a.top) } == 0);
+        let press = |a: &mut App, action: TopAction| {
+            let l = a.top_layout();
+            let r = l.buttons().into_iter().find(|(b, _)| *b == action).unwrap().1;
+            let px = |dip: i32| (dip * l.dpi + 48) / 96;
+            let (x, y) = (px((r.l + r.r) / 2), px((r.t + r.b) / 2));
+            a.input(Input { window: a.top, msg: 0x201, w: 0, l: (x as u16 as isize) | ((y as u16 as isize) << 16) });
+        };
+        // Minimize keeps fullscreen for when the window comes back
+        a.pointer(top, true);
+        press(&mut a, TopAction::Minimize);
+        assert!(unsafe { IsIconic(a.window) } != 0 && a.placement.is_some());
+        unsafe {
+            ShowWindow(a.window, 9);
+        }
+        // Restore leaves fullscreen and the bar with it
+        a.pointer(top, true);
+        assert!(a.top_visible);
+        press(&mut a, TopAction::Restore);
+        assert!(a.placement.is_none() && !a.top_visible);
     }
     #[test]
     fn seek_drag_shows_a_thumbnail_above_the_bar() {
@@ -3814,6 +3948,24 @@ mod tests {
         assert!(a.bar_visible);
         assert!(a.paint_bar());
         shot(&a, "fullscreen-bar.png");
+        // the top bar: name and window buttons, then with the pointer on Close
+        let t = a.top_layout();
+        let mut name_point = Point { x: t.bounds.l + 200, y: t.bounds.t + 8 };
+        let close = t.buttons()[2].1;
+        let px = |dip: i32| (dip * t.dpi + 48) / 96;
+        let mut close_point = Point { x: t.bounds.l + px((close.l + close.r) / 2), y: t.bounds.t + px(20) };
+        unsafe {
+            ClientToScreen(a.window, &mut name_point);
+            ClientToScreen(a.window, &mut close_point);
+        }
+        a.pointer(name_point, true);
+        assert!(a.top_visible);
+        assert!(a.paint_top());
+        shot(&a, "fullscreen-top.png");
+        a.pointer(close_point, true);
+        assert_eq!(a.top_hover, Some(TopAction::Close));
+        assert!(a.paint_top());
+        shot(&a, "fullscreen-top-close.png");
         a.fullscreen();
 
         // the music card, the card with its list open, and the strip (no album art: placeholder)

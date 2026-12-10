@@ -1,4 +1,4 @@
-Bodle 1.0.0
+Bodle 1.0.1
 Copyright (C) 2026 gamnaja
 
 Bodle is free software: you can redistribute it and/or modify it under the terms of the

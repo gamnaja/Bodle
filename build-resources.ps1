@@ -113,7 +113,7 @@ function VersionBlock([string]$key,[uint16]$type,[byte[]]$bytes,[byte[]]$childre
  return ,$result
 }
 $strings=[IO.MemoryStream]::new()
-foreach($entry in ([ordered]@{FileDescription='Bodle';ProductName='Bodle';InternalName='Bodle';OriginalFilename='Bodle.exe';FileVersion='1.0.0.0';ProductVersion='1.0.0'}).GetEnumerator()){
+foreach($entry in ([ordered]@{FileDescription='Bodle';ProductName='Bodle';InternalName='Bodle';OriginalFilename='Bodle.exe';FileVersion='1.0.1.0';ProductVersion='1.0.1'}).GetEnumerator()){
  while($strings.Position%4){$strings.WriteByte(0)}
  $block=VersionBlock $entry.Key 1 ([Text.Encoding]::Unicode.GetBytes($entry.Value+[char]0)) @()
  $strings.Write($block,0,$block.Length)
@@ -128,7 +128,7 @@ while($children.Position%4){$children.WriteByte(0)}
 $children.Write($varInfo,0,$varInfo.Length)
 $fixed=[IO.MemoryStream]::new()
 $fw=[IO.BinaryWriter]::new($fixed)
-foreach($num in @(4277077181,65536,65536,0,65536,0,63,0,262148,1,0,0,0)){$fw.Write([uint32]$num)}
+foreach($num in @(4277077181,65536,65536,65536,65536,65536,63,0,262148,1,0,0,0)){$fw.Write([uint32]$num)}
 $version=VersionBlock 'VS_VERSION_INFO' 0 $fixed.ToArray() $children.ToArray()
 if(-not [ImageResources]::UpdateResource($handle,[IntPtr]16,[IntPtr]1,1033,$version,$version.Length)){throw 'Cannot embed file version'}
 $manifest = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'Bodle.manifest'))

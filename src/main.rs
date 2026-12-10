@@ -17,6 +17,7 @@ mod single;
 mod strings;
 mod theme;
 mod thumbs;
+mod titlebar;
 mod toast;
 mod trackmemo;
 mod transport;
