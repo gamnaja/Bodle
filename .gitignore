@@ -1,0 +1,7 @@
+target/
+dist/
+vendor/
+*.dll
+out/
+.superpowers/
+.hygiene-words

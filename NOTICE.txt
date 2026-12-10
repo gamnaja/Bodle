@@ -1,0 +1,48 @@
+Bodle 1.0.0
+Copyright (C) 2026 gamnaja
+
+Bodle is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See LICENSE for the full text.
+This program comes with ABSOLUTELY NO WARRANTY.
+
+Source code: https://github.com/gamnaja/Bodle
+(every release page also carries the source of that release)
+
+
+Playback engine (libmpv-2.dll)
+------------------------------
+
+Bodle plays media through libmpv, used unmodified from the Windows builds that mpv.io
+links to (built by the mpv-winbuild-cmake project).
+
+  File:     libmpv-2.dll
+  SHA-256:  CD99C0F06ABD0090A4D216F24755AEFA2D7CC594B623959DCE961DC52333CD46
+  Taken from:
+    https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download
+    (archive SHA-256 7C147CB7CEABA717414E782EF4398DE728F679DB6E86DAAA8AEB175670CB7994)
+  Built with the recipe at:
+    https://github.com/shinchiro/mpv-winbuild-cmake
+    (FFmpeg configured with --enable-gpl --enable-version3, so the engine is under GPLv3)
+
+Sources of the main parts in this build:
+
+  mpv v0.42.0-5-g55d3feb45
+    https://github.com/mpv-player/mpv/tree/55d3feb45c3dda1afd02b3087d3463c57d6514f7
+  FFmpeg N-128607-g1ddef7d76
+    https://github.com/FFmpeg/FFmpeg/tree/1ddef7d76d8112358885243bde6b9e7c11e8dcaa
+  libass (the recipe builds the development branch as of 2026-11-08)
+    https://github.com/libass/libass
+  The recipe as of that build date:
+    https://github.com/shinchiro/mpv-winbuild-cmake/tree/bda10a2816ce9908d419b3f4b564227330457e76
+
+mpv, FFmpeg, libass and the other libraries built into libmpv-2.dll keep their own
+copyrights and licenses; see each project for details.
+
+
+요약 (한국어)
+-------------
+
+보들은 GPL-3.0-or-later로 배포하는 자유 소프트웨어예요. 전체 조건은 LICENSE에 있어요.
+재생 엔진 libmpv-2.dll은 mpv.io가 안내하는 윈도우 빌드를 그대로 쓴 것이고, 버전과 소스
+위치는 위 영어 부분에 적어 두었어요. 엔진에 들어간 각 라이브러리는 각자의 라이선스를 따라요.

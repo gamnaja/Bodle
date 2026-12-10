@@ -1,0 +1,8 @@
+[package]
+name = "bodle"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "Bodle"
+path = "src/main.rs"
